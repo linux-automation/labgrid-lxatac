@@ -5,6 +5,12 @@ import helper
 import pytest
 
 
+def link_show(shell, can_interface):
+    [if_state] = shell.run_check(f"ip -detail -json link show {can_interface}")
+    [if_state] = json.loads(if_state)
+    return if_state
+
+
 def test_can_interface_can0(shell, check):
     """
     Test if can0_iobus is configured correctly.
@@ -97,15 +103,13 @@ def test_can_berr_reset(shell, can_configured, can_interface):
     time.sleep(1)
 
     # After some time the interface should be passive. Let's check that:
-    [if_state] = shell.run_check(f"ip -detail -json link show {can_interface}")
-    [if_state] = json.loads(if_state)
+    if_state = link_show(shell, can_interface)
     assert if_state["linkinfo"]["info_data"]["state"] == "ERROR-PASSIVE"
     assert if_state["linkinfo"]["info_data"]["berr_counter"]["tx"] >= 128
 
     # Setting the interface down should reset the counter:
     shell.run_check(f"ip link set {can_interface} down")
-    [if_state] = shell.run_check(f"ip -detail -json link show {can_interface}")
-    [if_state] = json.loads(if_state)
+    if_state = link_show(shell, can_interface)
     assert if_state["linkinfo"]["info_data"]["state"] == "STOPPED"
     assert if_state["linkinfo"]["info_data"]["berr_counter"]["tx"] == 0
     assert if_state["linkinfo"]["info_data"]["berr_counter"]["rx"] == 0
