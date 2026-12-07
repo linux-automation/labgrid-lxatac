@@ -485,7 +485,7 @@ def ws_mqtt(strategy) -> Generator[tuple[mqtt.Client, dict[Any, Any], Callable[.
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, transport="websockets")
     client.on_message = _on_message
-    client.ws_set_options(path="/v1/mqtt")
+    client.ws_set_options(path="/v1/mqtt", headers={"Host": "lxatac-xxxxx", "Origin": "http://lxatac-xxxxx/"})
     client.connect(f"{strategy.network.address}", 80)
     client.loop_start()
     connect_timeout = Timeout(timeout=5.0)
