@@ -19,6 +19,7 @@ def prepare_network(strategy, shell):
     ourselves without the need for an external test setup on the labgrid exporter.
     """
     strategy.ethmux.set(False)  # Connect Upstream Ethernet-port to DUT Ethernet-port
+    shell.run_check("systemctl stop labgrid-exporter")
     shell.run_check("systemctl stop tacd")
     shell.run_check("systemctl stop NetworkManager")
     shell.run_check("ip link delete tac-bridge")
@@ -34,6 +35,7 @@ def prepare_network(strategy, shell):
     shell.run_check("ip netns del dut-namespace")
     shell.run_check("systemctl start NetworkManager")
     shell.run_check("systemctl start tacd")
+    shell.run_check("systemctl start labgrid-exporter")
     strategy.ethmux.set(True)  # Reconnect Upstream Ethernet-port to Lab Network
     strategy.wait_online()
 
