@@ -7,7 +7,6 @@ from labgrid.driver import (
     AndroidFastbootDriver,
     BareboxDriver,
     DFUDriver,
-    ExecutionError,
     HTTPProviderDriver,
     LXAIOBusPIODriver,
     ShellDriver,
@@ -17,6 +16,7 @@ from labgrid.resource import NetworkService
 from labgrid.step import Step
 from labgrid.strategy import Strategy, StrategyError
 from labgrid.strategy.common import never_retry
+from pexpect import TIMEOUT
 
 if TYPE_CHECKING:
     from lxatac_eet import LxatacEETDriver
@@ -129,11 +129,29 @@ class LXATACStrategy(Strategy):
     @step()
     def wait_system_ready(self) -> None:
         try:
-            self.shell.run("systemctl is-system-running --wait", timeout=90)
-        except ExecutionError:
-            # gather information about failed units
-            self.shell.run("systemctl list-units --failed --no-legend --plain --no-pager")
+            # Wait up to 90s for the device to startup completely:
+            _, _, returncode = self.shell.run("systemctl is-system-running --wait", timeout=90)
+        except TIMEOUT:
+            # Interrupt the blocking command and show what the boot is still waiting for
+            self.console.sendcontrol("c")
+            [stdout], _, _ = self.shell.run("systemctl is-system-running")
+            self.logger.error("Waiting for is-system-running timed out. System State: %s", stdout)
+            self.logger.error("List of jobs:")
+            stdout, _, _ = self.shell.run("systemctl list-jobs --no-legend --plain --no-pager")
+            for line in stdout:
+                self.logger.error("%s", line)
+            # In this case the boot took very long. Mark the strategy as broken.
             raise
+
+        if returncode != 0:
+            # A degraded system is good enough to run tests on. test_system_running() will catch it.
+            # Gather information about failed units:
+            [stdout], _, _ = self.shell.run("systemctl is-system-running")
+            self.logger.error("Waiting for is-system-running returned non-zero. System State: %s", stdout)
+            self.logger.error("List of failed units:")
+            stdout, _, _ = self.shell.run("systemctl list-units --failed --no-legend --plain --no-pager")
+            for line in stdout:
+                self.logger.error("%s", line)
 
     @never_retry
     @step(args=["status"])
