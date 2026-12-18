@@ -20,16 +20,12 @@ def shell(strategy):
     return strategy.shell
 
 
-@pytest.fixture
-def rauc_bundle(target, strategy, env, shell):
-    """Makes the RAUC bundle target-accessible at the returned location."""
+@pytest.fixture(scope="session")
+def rauc_bundle(target, strategy, env) -> str:
+    """Stages the RAUC-bundle and returns the URL to the staged bundle."""
     bundle = env.config.get_image_path("rauc_bundle")
-
-    def _rauc_bundle():
-        target.activate(strategy.httpprovider)
-        return strategy.httpprovider.stage(bundle)
-
-    yield _rauc_bundle
+    target.activate(strategy.httpprovider)
+    return strategy.httpprovider.stage(bundle)
 
 
 @pytest.fixture
