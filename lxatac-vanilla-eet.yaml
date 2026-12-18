@@ -54,4 +54,4 @@ images:
   rauc_bundle: ../images/lxatac/lxatac-core-bundle-base-lxatac.raucb
 imports:
 - lxatacstrategy.py
-- lxatac-eet.py
+- lxatac_eet.py
