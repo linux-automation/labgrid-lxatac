@@ -1,10 +1,25 @@
 import enum
+from typing import TYPE_CHECKING
 
 import attr
 from labgrid import step, target_factory
-from labgrid.driver import ExecutionError
+from labgrid.driver import (
+    AndroidFastbootDriver,
+    BareboxDriver,
+    DFUDriver,
+    HTTPProviderDriver,
+    LXAIOBusPIODriver,
+    ShellDriver,
+)
+from labgrid.protocol import ConsoleProtocol, DigitalOutputProtocol, PowerProtocol
+from labgrid.resource import NetworkService
+from labgrid.step import Step
 from labgrid.strategy import Strategy, StrategyError
 from labgrid.strategy.common import never_retry
+from pexpect import TIMEOUT
+
+if TYPE_CHECKING:
+    from lxatac_eet import LxatacEETDriver
 
 # Possible state transitions:
 #
@@ -31,30 +46,42 @@ class LXATACStrategy(Strategy):
     """
 
     bindings = {
-        "dfu_mode": "DigitalOutputProtocol",
-        "httpprovider": "HTTPProviderDriver",
-        "power": "PowerProtocol",
-        "console": "ConsoleProtocol",
-        "dfu": "DFUDriver",
-        "fastboot": "AndroidFastbootDriver",
-        "barebox": "BareboxDriver",
-        "shell": "ShellDriver",
-        "network": "NetworkService",
+        "dfu_mode": DigitalOutputProtocol,
+        "httpprovider": HTTPProviderDriver,
+        "power": PowerProtocol,
+        "console": ConsoleProtocol,
+        "dfu": DFUDriver,
+        "fastboot": AndroidFastbootDriver,
+        "barebox": BareboxDriver,
+        "shell": ShellDriver,
+        "network": NetworkService,
         "eet": {"LxatacEETDriver", None},
-        "ethmux": {"LXAIOBusPIODriver", None},
+        "ethmux": {LXAIOBusPIODriver, None},
     }
+    dfu_mode: DigitalOutputProtocol
+    httpprovider: HTTPProviderDriver
+    power: PowerProtocol
+    console: ConsoleProtocol
+    dfu: DFUDriver
+    fastboot: AndroidFastbootDriver
+    barebox: BareboxDriver
+    shell: ShellDriver
+    network: NetworkService
+    eet: "LxatacEETDriver | None"
+    ethmux: LXAIOBusPIODriver | None
 
     status = attr.ib(default=Status.unknown)
     mmc_bootstrapped = attr.ib(default=False)
     first_boot = attr.ib(default=True)
 
     @property
-    def target_hostname(self):
+    def target_hostname(self) -> str:
         fqdn = self.network.address
         hostname = fqdn.split(".", maxsplit=1)[0] if "." in fqdn else fqdn
         return hostname
 
-    def bootstrap(self):
+    @step()
+    def bootstrap(self) -> None:
         self.transition(Status.off)
 
         self.dfu_mode.set(True)
@@ -92,23 +119,43 @@ class LXATACStrategy(Strategy):
         self.mmc_bootstrapped = True
         self.first_boot = True
 
-    def wait_online(self):
+    @step()
+    def wait_online(self) -> None:
         self.shell.poll_until_success("ping -c1 _gateway", timeout=60.0)
 
         # Also make sure we have accurate time, so that TLS works.
         self.shell.run_check("chronyc waitsync", timeout=120.0)
 
-    def wait_system_ready(self):
+    @step()
+    def wait_system_ready(self) -> None:
         try:
-            self.shell.run("systemctl is-system-running --wait", timeout=90)
-        except ExecutionError:
-            # gather information about failed units
-            self.shell.run("systemctl list-units --failed --no-legend --plain --no-pager")
+            # Wait up to 90s for the device to startup completely:
+            _, _, returncode = self.shell.run("systemctl is-system-running --wait", timeout=90)
+        except TIMEOUT:
+            # Interrupt the blocking command and show what the boot is still waiting for
+            self.console.sendcontrol("c")
+            [stdout], _, _ = self.shell.run("systemctl is-system-running")
+            self.logger.error("Waiting for is-system-running timed out. System State: %s", stdout)
+            self.logger.error("List of jobs:")
+            stdout, _, _ = self.shell.run("systemctl list-jobs --no-legend --plain --no-pager")
+            for line in stdout:
+                self.logger.error("%s", line)
+            # In this case the boot took very long. Mark the strategy as broken.
             raise
+
+        if returncode != 0:
+            # A degraded system is good enough to run tests on. test_system_running() will catch it.
+            # Gather information about failed units:
+            [stdout], _, _ = self.shell.run("systemctl is-system-running")
+            self.logger.error("Waiting for is-system-running returned non-zero. System State: %s", stdout)
+            self.logger.error("List of failed units:")
+            stdout, _, _ = self.shell.run("systemctl list-units --failed --no-legend --plain --no-pager")
+            for line in stdout:
+                self.logger.error("%s", line)
 
     @never_retry
     @step(args=["status"])
-    def transition(self, status, *, step):
+    def transition(self, status: str | Status, *, step: Step) -> None:
         if not isinstance(status, Status):
             status = Status[status]
 
@@ -203,7 +250,7 @@ class LXATACStrategy(Strategy):
 
     @never_retry
     @step(args=["status"])
-    def force(self, status):
+    def force(self, status: str | Status) -> None:
         if not isinstance(status, Status):
             status = Status[status]
 
@@ -223,7 +270,8 @@ class LXATACStrategy(Strategy):
         self.mmc_bootstrapped = True
         self.status = status
 
-    def activate_optionals(self):
+    @step()
+    def activate_optionals(self) -> None:
         if self.eet:
             self.target.activate(self.eet)
         if self.ethmux:
@@ -233,7 +281,7 @@ class LXATACStrategy(Strategy):
     def postmortem_info(self) -> dict[str, list[str]]:
         pm_info: dict[str, list[str]] = {"status": [self.status.name]}
 
-        def get_info(shell, command):
+        def get_info(shell: ShellDriver | BareboxDriver, command: str) -> None:
             pm_info[command] = shell.run_check(command)
 
         if self.status == Status.barebox:

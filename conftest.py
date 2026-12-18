@@ -1,48 +1,41 @@
-import contextlib
-import traceback
+import os
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from time import monotonic
+from typing import TYPE_CHECKING
 
 import pytest
+from labgrid.driver import BareboxDriver, ShellDriver
 
-pytest_plugins = ["postmortem"]
+if TYPE_CHECKING:
+    import lxatac_eet
+
+if os.environ.get("CI"):
+    pytest_plugins = ["postmortem"]
 
 
 @pytest.fixture(scope="function")
-def barebox(strategy):
-    try:
-        strategy.transition("barebox")
-    except Exception as e:
-        traceback.print_exc()
-        pytest.exit(f"Transition into barebox failed: {e}", returncode=3)
-
+def barebox(strategy) -> BareboxDriver:
+    strategy.transition("barebox")
     return strategy.barebox
 
 
 @pytest.fixture(scope="function")
-def shell(strategy):
-    try:
-        strategy.transition("shell")
-    except Exception as e:
-        traceback.print_exc()
-        pytest.exit(f"Transition into shell failed: {e}", returncode=3)
-
+def shell(strategy) -> ShellDriver:
+    strategy.transition("shell")
     return strategy.shell
 
 
-@pytest.fixture
-def rauc_bundle(target, strategy, env, shell):
-    """Makes the RAUC bundle target-accessible at the returned location."""
+@pytest.fixture(scope="session")
+def rauc_bundle(target, strategy, env) -> str:
+    """Stages the RAUC-bundle and returns the URL to the staged bundle."""
     bundle = env.config.get_image_path("rauc_bundle")
-
-    def _rauc_bundle():
-        target.activate(strategy.httpprovider)
-        return strategy.httpprovider.stage(bundle)
-
-    yield _rauc_bundle
+    target.activate(strategy.httpprovider)
+    return strategy.httpprovider.stage(bundle)
 
 
 @pytest.fixture
-def eet(strategy):
+def eet(strategy) -> Iterator["lxatac_eet.LxatacEETDriver | None"]:
     eet = strategy.eet
     yield eet
     if eet:
@@ -50,7 +43,7 @@ def eet(strategy):
 
 
 @pytest.fixture(scope="function")
-def log_duration(record_property):
+def log_duration(record_property) -> Callable[[str], AbstractContextManager[None]]:
     """
     Allows to log the duration of a context as a property of the executed test.
     This can be used to measure the duration of specific commands and write the result to the junitXML.
@@ -59,8 +52,8 @@ def log_duration(record_property):
     >     time.sleep(1)
     """
 
-    @contextlib.contextmanager
-    def duration_logger(name: str):
+    @contextmanager
+    def duration_logger(name: str) -> Iterator[None]:
         start = monotonic()
         yield
         record_property(name, monotonic() - start)

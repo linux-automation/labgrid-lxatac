@@ -46,7 +46,7 @@ class LxatacEETDriver(Driver):
         host = self.eet.host if isinstance(self.eet, RemoteLxatacEETResource) else None
         self.wrapper = AgentWrapper(host)
         self.proxy = self.wrapper.load(
-            "lxatac-eet", path=os.path.join(os.path.dirname(os.path.realpath(__file__)), "agents")
+            "lxatac_eet", path=os.path.join(os.path.dirname(os.path.realpath(__file__)), "agents")
         )
         self.proxy.init(self.eet.usbpath)
 

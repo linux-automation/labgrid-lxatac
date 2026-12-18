@@ -20,7 +20,7 @@ What's in this Repository
    [Ethmux](https://www.linux-automation.com/en/products/ethernet-mux.html) and a custom test device to test even
    more features of the LXA TAC.
 - `lxatac-ptx.yaml`: labgrid environment used to test the Pengutronix-internal flavor of `meta-lxatac`.
-- `lxatac-eet.py` and `agents/lxatac-eet.py`: labgrid driver and agent for the custom test device.
+- `lxatac_eet.py` and `agents/lxatac_eet.py`: labgrid driver and agent for the custom test device.
 - `contrib/`: Additional configuration for the custom test device.
 - `reproducers/`: Scripts that use labgrid to reproduce some specific state or bug on the LXA TAC.
    These scripts are usually written in a one-off fashion and only used at the time of writing.

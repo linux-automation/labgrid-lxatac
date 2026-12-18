@@ -105,7 +105,7 @@ def test_rauc_info_json(shell, rauc_bundle, check):
     """
     # Let rauc read the info for the rauc bundle.
     # The diversion via the tmp-file allows us to ignore any output on stderr that rauc may output.
-    shell.run_check(f"rauc info {rauc_bundle()} --output-format=json > /tmp/rauc.json")
+    shell.run_check(f"rauc info {rauc_bundle} --output-format=json > /tmp/rauc.json")
     result = shell.run_check("cat /tmp/rauc.json")
     result = json.loads("\n".join(result))
 
@@ -137,7 +137,7 @@ def test_rauc_install(strategy, booted_slot, set_bootstate_in_bootloader, rauc_b
     # Actual installation - may take a few minutes.
     # Thus, let's use a large timeout.
     with log_duration("rauc install duration"):
-        strategy.shell.run_check(f"rauc install {rauc_bundle()}", timeout=600)
+        strategy.shell.run_check(f"rauc install {rauc_bundle}", timeout=600)
 
     # Power cycle and reboot into the new system.
     strategy.transition("off")

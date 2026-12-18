@@ -72,4 +72,4 @@ images:
 
 imports:
 - lxatacstrategy.py
-- lxatac-eet.py
+- lxatac_eet.py
