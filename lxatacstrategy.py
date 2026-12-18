@@ -80,6 +80,7 @@ class LXATACStrategy(Strategy):
         hostname = fqdn.split(".", maxsplit=1)[0] if "." in fqdn else fqdn
         return hostname
 
+    @step()
     def bootstrap(self) -> None:
         self.transition(Status.off)
 
@@ -118,12 +119,14 @@ class LXATACStrategy(Strategy):
         self.mmc_bootstrapped = True
         self.first_boot = True
 
+    @step()
     def wait_online(self) -> None:
         self.shell.poll_until_success("ping -c1 _gateway", timeout=60.0)
 
         # Also make sure we have accurate time, so that TLS works.
         self.shell.run_check("chronyc waitsync", timeout=120.0)
 
+    @step()
     def wait_system_ready(self) -> None:
         try:
             self.shell.run("systemctl is-system-running --wait", timeout=90)
@@ -249,6 +252,7 @@ class LXATACStrategy(Strategy):
         self.mmc_bootstrapped = True
         self.status = status
 
+    @step()
     def activate_optionals(self) -> None:
         if self.eet:
             self.target.activate(self.eet)
