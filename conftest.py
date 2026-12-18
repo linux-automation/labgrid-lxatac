@@ -1,10 +1,12 @@
 import contextlib
+import os
 import traceback
 from time import monotonic
 
 import pytest
 
-pytest_plugins = ["postmortem"]
+if os.environ.get("CI"):
+    pytest_plugins = ["postmortem"]
 
 
 @pytest.fixture(scope="function")
