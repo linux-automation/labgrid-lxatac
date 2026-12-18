@@ -1,21 +1,27 @@
-import contextlib
 import os
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from time import monotonic
+from typing import TYPE_CHECKING
 
 import pytest
+from labgrid.driver import BareboxDriver, ShellDriver
+
+if TYPE_CHECKING:
+    import lxatac_eet
 
 if os.environ.get("CI"):
     pytest_plugins = ["postmortem"]
 
 
 @pytest.fixture(scope="function")
-def barebox(strategy):
+def barebox(strategy) -> BareboxDriver:
     strategy.transition("barebox")
     return strategy.barebox
 
 
 @pytest.fixture(scope="function")
-def shell(strategy):
+def shell(strategy) -> ShellDriver:
     strategy.transition("shell")
     return strategy.shell
 
@@ -29,7 +35,7 @@ def rauc_bundle(target, strategy, env) -> str:
 
 
 @pytest.fixture
-def eet(strategy):
+def eet(strategy) -> Iterator["lxatac_eet.LxatacEETDriver | None"]:
     eet = strategy.eet
     yield eet
     if eet:
@@ -37,7 +43,7 @@ def eet(strategy):
 
 
 @pytest.fixture(scope="function")
-def log_duration(record_property):
+def log_duration(record_property) -> Callable[[str], AbstractContextManager[None]]:
     """
     Allows to log the duration of a context as a property of the executed test.
     This can be used to measure the duration of specific commands and write the result to the junitXML.
@@ -46,8 +52,8 @@ def log_duration(record_property):
     >     time.sleep(1)
     """
 
-    @contextlib.contextmanager
-    def duration_logger(name: str):
+    @contextmanager
+    def duration_logger(name: str) -> Iterator[None]:
         start = monotonic()
         yield
         record_property(name, monotonic() - start)
