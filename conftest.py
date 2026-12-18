@@ -1,6 +1,5 @@
 import contextlib
 import os
-import traceback
 from time import monotonic
 
 import pytest
@@ -11,23 +10,13 @@ if os.environ.get("CI"):
 
 @pytest.fixture(scope="function")
 def barebox(strategy):
-    try:
-        strategy.transition("barebox")
-    except Exception as e:
-        traceback.print_exc()
-        pytest.exit(f"Transition into barebox failed: {e}", returncode=3)
-
+    strategy.transition("barebox")
     return strategy.barebox
 
 
 @pytest.fixture(scope="function")
 def shell(strategy):
-    try:
-        strategy.transition("shell")
-    except Exception as e:
-        traceback.print_exc()
-        pytest.exit(f"Transition into shell failed: {e}", returncode=3)
-
+    strategy.transition("shell")
     return strategy.shell
 
 
