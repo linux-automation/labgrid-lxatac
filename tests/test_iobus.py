@@ -1,6 +1,23 @@
 import json
+import time
 
+import pytest
 import requests
+from helper import SystemdRun
+from labgrid.driver import ShellDriver
+
+
+def test_iobus_running(shell):
+    """
+    Test if the LXA IOBus server is running.
+    """
+    [state] = shell.run_check("systemctl show -p ActiveState --value --no-pager lxa-iobus.service")
+    assert state == "active"
+
+    stdout = shell.run_check("ss -tlpn | grep 8080")
+    stdout = "\n".join(stdout)
+    assert "*:8080" in stdout
+    assert "0.0.0.0:8080" in stdout
 
 
 def test_iobus_website(shell, strategy):
