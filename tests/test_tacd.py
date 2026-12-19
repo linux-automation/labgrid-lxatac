@@ -1,5 +1,6 @@
 import contextlib
 import json
+import subprocess
 import time
 from collections.abc import Callable, Generator
 from typing import Any
@@ -566,3 +567,173 @@ def test_tacd_no_setup_mode_ws(shell, strategy, tacd_configured, ws_mqtt):
     r = requests.get(f"http://{strategy.network.address}/v1/tac/setup_mode")
     assert r.status_code == 200
     assert r.text == "false"
+
+
+CSRF_STATIC_FILE = "srv/csrf_test_file"
+CSRF_STATIC_CONTENT = "Hello from the CSRF test!"
+
+# One path for every kind of content served by the tacd
+CSRF_PATHS = (
+    "",  # web interface
+    CSRF_STATIC_FILE,  # user-provided static files
+    "docs/legal/license.manifest",
+    "v1/openapi.json",
+    "v1/tac/display/locator",  # REST API
+)
+
+
+@pytest.fixture(scope="function")
+def csrf_static_file(shell) -> Generator[None, Any, None]:
+    """Provide a static file that is served by the tacd at CSRF_STATIC_FILE."""
+    shell.run_check(f"echo '{CSRF_STATIC_CONTENT}' > /srv/www/csrf_test_file")
+    yield
+    shell.run("rm /srv/www/csrf_test_file")
+
+
+def test_tacd_csrf_same_origin_read(strategy, shell, csrf_static_file, check):
+    """
+    Make sure a browser can access the web interface, the API and static files.
+
+    Browsers do not send an Origin when the user navigates to a page, but may do so for requests made by a page.
+    """
+    for path in CSRF_PATHS:
+        url = f"http://{strategy.network.address}/{path}"
+
+        r = requests.get(url)
+        with check:
+            assert r.status_code == 200, f"/{path} is not accessible without an Origin"
+
+        r = requests.get(url, headers={"Origin": f"http://{strategy.network.address}"})
+        with check:
+            assert r.status_code == 200, f"/{path} is not accessible with a matching Origin"
+
+
+def test_tacd_csrf_same_origin_write(strategy, shell):
+    """
+    Make sure a page served by the tacd can write using PUT requests.
+
+    The web interface does this to save configuration files. We use the locator, since it is harmless to change.
+    """
+    url = f"http://{strategy.network.address}/v1/tac/display/locator"
+
+    for state in (b"true", b"false"):
+        r = requests.put(url, data=state, headers={"Origin": f"http://{strategy.network.address}"})
+        assert r.status_code == 204
+
+        r = requests.get(url)
+        assert r.status_code == 200
+        assert r.content == state
+
+
+def test_tacd_csrf_same_origin_websocket_write(strategy, shell, ws_mqtt):
+    """
+    Make sure the web interface can write to the API using the MQTT websocket.
+
+    The ws_mqtt fixture sends an Origin that matches the Host.
+    """
+    client, _, _ = ws_mqtt
+
+    for state in ("true", "false"):
+        client.publish("/v1/tac/display/locator", state, qos=0, retain=True)
+        time.sleep(0.5)
+
+        r = requests.get(f"http://{strategy.network.address}/v1/tac/display/locator")
+        assert r.status_code == 200
+        assert r.text == state
+
+
+@pytest.mark.parametrize(
+    "origin, status_code",
+    (
+        ("http://csrf.example.com", 403),  # some other website
+        ("http://{address}:8080", 403),  # another web server on the same host
+        ("null", 400),  # e.g. a sandboxed iframe
+    ),
+)
+def test_tacd_csrf_cross_origin_read(strategy, shell, csrf_static_file, check, origin, status_code):
+    """Make sure other websites can not read from the tacd using the browser of a user."""
+    for path in CSRF_PATHS:
+        r = requests.get(
+            f"http://{strategy.network.address}/{path}",
+            headers={"Origin": origin.format(address=strategy.network.address)},
+        )
+        with check:
+            assert r.status_code == status_code, f"Unexpected status for /{path}"
+        with check:
+            assert CSRF_STATIC_CONTENT not in r.text, f"/{path} leaked its content"
+
+
+def test_tacd_csrf_cross_origin_write(strategy, shell, check):
+    """Make sure other websites can not write to the API using the browser of a user."""
+    url = f"http://{strategy.network.address}/v1/tac/display/locator"
+
+    # Start from a known state
+    r = requests.put(url, data=b"false")
+    assert r.status_code == 204
+
+    r = requests.put(url, data=b"true", headers={"Origin": "http://csrf.example.com"})
+    with check:
+        assert r.status_code == 403, "Cross-origin write was not rejected"
+
+    # Make sure the value has not been written even if the HTTP status tells otherwise
+    r = requests.get(url)
+    assert r.status_code == 200
+    assert r.content == b"false", "Cross-origin write changed the value"
+
+
+def test_tacd_csrf_cross_origin_websocket(strategy, shell):
+    """
+    Make sure other websites can not open the MQTT websocket using the browser of a user.
+
+    Browsers do not apply the same-origin policy to websockets. So the tacd has to reject the handshake.
+    """
+    r = requests.get(
+        f"http://{strategy.network.address}/v1/mqtt",
+        headers={
+            "Origin": "http://csrf.example.com",
+            "Connection": "Upgrade",
+            "Upgrade": "websocket",
+            "Sec-WebSocket-Version": "13",
+            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",  # example key from RFC 6455
+            "Sec-WebSocket-Protocol": "mqtt",
+        },
+        timeout=10,
+    )
+    assert r.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        ("curl", "--silent", "--show-error", "--fail"),
+        ("wget", "--quiet", "--output-document=-"),
+    ),
+    ids=("curl", "wget"),
+)
+def test_tacd_csrf_cli_read(strategy, shell, csrf_static_file, check, command):
+    """Make sure command line tools on the test host can read from the API and static files."""
+
+    def fetch(path: str) -> str:
+        url = f"http://{strategy.network.address}/{path}"
+        return subprocess.run([*command, url], check=True, stdout=subprocess.PIPE, text=True, timeout=30).stdout
+
+    with check:
+        assert fetch(CSRF_STATIC_FILE).strip() == CSRF_STATIC_CONTENT
+    with check:
+        assert fetch("v1/tac/display/locator") in ("true", "false")
+
+
+def test_tacd_csrf_cli_write(strategy, shell):
+    """Make sure curl on the test host can write to the API."""
+    url = f"http://{strategy.network.address}/v1/tac/display/locator"
+
+    for state in ("true", "false"):
+        subprocess.run(
+            ["curl", "--silent", "--show-error", "--fail", "--request", "PUT", "--data", state, url],
+            check=True,
+            timeout=30,
+        )
+
+        r = requests.get(url)
+        assert r.status_code == 200
+        assert r.text == state
