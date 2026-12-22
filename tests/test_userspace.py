@@ -8,6 +8,22 @@ import pytest
 import requests
 
 
+def test_dnsmasq_service_disabled(shell):
+    """
+    dnsmasq service is installed since dnsmasq is a dependency of other packages.
+    But we do not want it running in normal operation.
+    It should only run when orchestrated by NetworkManager.
+
+    Make sure it is neither running nor enabled.
+    """
+    [service_state] = shell.run_check("systemctl show -p ActiveState --value --no-pager dnsmasq.service")
+    assert service_state == "inactive"
+    [unit_state] = shell.run_check("systemctl show -p UnitFileState --value --no-pager dnsmasq.service")
+    assert unit_state == "disabled"
+    [unit_preset] = shell.run_check("systemctl show -p UnitFilePreset --value --no-pager dnsmasq.service")
+    assert unit_preset == "disabled"
+
+
 def test_chrony(shell):
     """Test that chronyd is running and synchronized."""
     stdout = shell.run_check("chronyc -c tracking")
