@@ -33,6 +33,10 @@ def local_coordinator(shell: ShellDriver):
 
 @pytest.mark.slow
 def test_labgrid_resources_simple(shell: ShellDriver, strategy, local_coordinator, check):
+    """
+    Test for a list of standard resources that must be exported and available on the coordinator.
+    Since they are available we can also test if their parameters are correct.
+    """
     exporter = strategy.target_hostname
     expected_resources = (
         (
@@ -142,6 +146,89 @@ def test_labgrid_resources_simple(shell: ShellDriver, strategy, local_coordinato
         for expected_config in expected_resource[1]:
             with check:
                 assert get_nested(details, expected_config[0]) == expected_config[1]
+
+
+@pytest.mark.slow
+def test_labgrid_resources_all(shell: ShellDriver, local_coordinator):
+    """
+    Test if all expected resources are exported to the coordinator.
+    Since many of them will be unavailable we can not check for their parameters.
+    Thus, we check for presence only.
+    """
+    expected = {
+        ("NetworkPowerPort", "lxatac-00034/dut_power/NetworkPowerPort[/NetworkPowerPort]"),
+        ("HTTPProvider", "lxatac-00034/http/RemoteHTTPProvider[/HTTPProvider]"),
+        ("AlteraUSBBlaster", "lxatac-00034/lxatac-usb-ports-p1/NetworkAlteraUSBBlaster[/AlteraUSBBlaster]"),
+        ("AndroidUSBFastboot", "lxatac-00034/lxatac-usb-ports-p1/RemoteAndroidUSBFastboot[/AndroidUSBFastboot]"),
+        ("DFUDevice", "lxatac-00034/lxatac-usb-ports-p1/NetworkDFUDevice[/DFUDevice]"),
+        ("IMXUSBLoader", "lxatac-00034/lxatac-usb-ports-p1/NetworkIMXUSBLoader[/IMXUSBLoader]"),
+        ("LXAUSBMux", "lxatac-00034/lxatac-usb-ports-p1/NetworkLXAUSBMux[/LXAUSBMux]"),
+        ("RKUSBLoader", "lxatac-00034/lxatac-usb-ports-p1/NetworkRKUSBLoader[/RKUSBLoader]"),
+        ("USBAudioInput", "lxatac-00034/lxatac-usb-ports-p1/NetworkUSBAudioInput[/USBAudioInput]"),
+        ("USBDebugger", "lxatac-00034/lxatac-usb-ports-p1/NetworkUSBDebugger[/USBDebugger]"),
+        ("USBMassStorage", "lxatac-00034/lxatac-usb-ports-p1/NetworkUSBMassStorage[/USBMassStorage]"),
+        ("USBNetworkInterface", "lxatac-00034/lxatac-usb-ports-p1/RemoteNetworkInterface[/USBNetworkInterface]"),
+        ("USBSDMuxDevice", "lxatac-00034/lxatac-usb-ports-p1/NetworkUSBSDMuxDevice[/USBSDMuxDevice]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p1/NetworkSerialPort[/USBSerialPort]"),
+        ("USBVideo", "lxatac-00034/lxatac-usb-ports-p1/NetworkUSBVideo[/USBVideo]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p1.1/NetworkSerialPort[/USBSerialPort]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p1.2/NetworkSerialPort[/USBSerialPort]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p1.3/NetworkSerialPort[/USBSerialPort]"),
+        ("AlteraUSBBlaster", "lxatac-00034/lxatac-usb-ports-p2/NetworkAlteraUSBBlaster[/AlteraUSBBlaster]"),
+        ("AndroidUSBFastboot", "lxatac-00034/lxatac-usb-ports-p2/RemoteAndroidUSBFastboot[/AndroidUSBFastboot]"),
+        ("DFUDevice", "lxatac-00034/lxatac-usb-ports-p2/NetworkDFUDevice[/DFUDevice]"),
+        ("IMXUSBLoader", "lxatac-00034/lxatac-usb-ports-p2/NetworkIMXUSBLoader[/IMXUSBLoader]"),
+        ("LXAUSBMux", "lxatac-00034/lxatac-usb-ports-p2/NetworkLXAUSBMux[/LXAUSBMux]"),
+        ("RKUSBLoader", "lxatac-00034/lxatac-usb-ports-p2/NetworkRKUSBLoader[/RKUSBLoader]"),
+        ("USBAudioInput", "lxatac-00034/lxatac-usb-ports-p2/NetworkUSBAudioInput[/USBAudioInput]"),
+        ("USBDebugger", "lxatac-00034/lxatac-usb-ports-p2/NetworkUSBDebugger[/USBDebugger]"),
+        ("USBMassStorage", "lxatac-00034/lxatac-usb-ports-p2/NetworkUSBMassStorage[/USBMassStorage]"),
+        ("USBNetworkInterface", "lxatac-00034/lxatac-usb-ports-p2/RemoteNetworkInterface[/USBNetworkInterface]"),
+        ("USBSDMuxDevice", "lxatac-00034/lxatac-usb-ports-p2/NetworkUSBSDMuxDevice[/USBSDMuxDevice]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p2/NetworkSerialPort[/USBSerialPort]"),
+        ("USBVideo", "lxatac-00034/lxatac-usb-ports-p2/NetworkUSBVideo[/USBVideo]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p2.1/NetworkSerialPort[/USBSerialPort]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p2.2/NetworkSerialPort[/USBSerialPort]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p2.3/NetworkSerialPort[/USBSerialPort]"),
+        ("AlteraUSBBlaster", "lxatac-00034/lxatac-usb-ports-p3/NetworkAlteraUSBBlaster[/AlteraUSBBlaster]"),
+        ("AndroidUSBFastboot", "lxatac-00034/lxatac-usb-ports-p3/RemoteAndroidUSBFastboot[/AndroidUSBFastboot]"),
+        ("DFUDevice", "lxatac-00034/lxatac-usb-ports-p3/NetworkDFUDevice[/DFUDevice]"),
+        ("IMXUSBLoader", "lxatac-00034/lxatac-usb-ports-p3/NetworkIMXUSBLoader[/IMXUSBLoader]"),
+        ("LXAUSBMux", "lxatac-00034/lxatac-usb-ports-p3/NetworkLXAUSBMux[/LXAUSBMux]"),
+        ("RKUSBLoader", "lxatac-00034/lxatac-usb-ports-p3/NetworkRKUSBLoader[/RKUSBLoader]"),
+        ("USBAudioInput", "lxatac-00034/lxatac-usb-ports-p3/NetworkUSBAudioInput[/USBAudioInput]"),
+        ("USBDebugger", "lxatac-00034/lxatac-usb-ports-p3/NetworkUSBDebugger[/USBDebugger]"),
+        ("USBMassStorage", "lxatac-00034/lxatac-usb-ports-p3/NetworkUSBMassStorage[/USBMassStorage]"),
+        ("USBNetworkInterface", "lxatac-00034/lxatac-usb-ports-p3/RemoteNetworkInterface[/USBNetworkInterface]"),
+        ("USBSDMuxDevice", "lxatac-00034/lxatac-usb-ports-p3/NetworkUSBSDMuxDevice[/USBSDMuxDevice]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p3/NetworkSerialPort[/USBSerialPort]"),
+        ("USBVideo", "lxatac-00034/lxatac-usb-ports-p3/NetworkUSBVideo[/USBVideo]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p3.1/NetworkSerialPort[/USBSerialPort]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p3.2/NetworkSerialPort[/USBSerialPort]"),
+        ("USBSerialPort", "lxatac-00034/lxatac-usb-ports-p3.3/NetworkSerialPort[/USBSerialPort]"),
+        ("USBPowerPort", "lxatac-00034/lxatac-usb-power-p1/NetworkUSBPowerPort[/USBPowerPort]"),
+        ("USBPowerPort", "lxatac-00034/lxatac-usb-power-p2/NetworkUSBPowerPort[/USBPowerPort]"),
+        ("USBPowerPort", "lxatac-00034/lxatac-usb-power-p3/NetworkUSBPowerPort[/USBPowerPort]"),
+        ("HttpDigitalOutput", "lxatac-00034/out_0/HttpDigitalOutput[/HttpDigitalOutput]"),
+        ("HttpDigitalOutput", "lxatac-00034/out_1/HttpDigitalOutput[/HttpDigitalOutput]"),
+        ("RawSerialPort", "lxatac-00034/serial/NetworkSerialPort[/RawSerialPort]"),
+        ("TFTPProvider", "lxatac-00034/tftp/RemoteTFTPProvider[/TFTPProvider]"),
+    }
+
+    re_resource = re.compile(r"^\s+Resource '(.+)' \((.+\[\/.+)\):$")
+
+    for _ in range(60 // 15):
+        lines = shell.run_check("LG_COORDINATOR=localhost labgrid-client -vv resources | grep Resource")
+        exported = set()
+        for line in lines:
+            if match := re_resource.match(line):
+                exported.add((match[1], match[2]))
+
+        if exported == expected:
+            break
+        time.sleep(15)
+    else:
+        assert exported == expected
 
 
 @pytest.mark.slow
